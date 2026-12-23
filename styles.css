@@ -958,8 +958,9 @@ input[type="date"].input { min-height: 46px; }
 .confirm-title { margin: 0; font-size: 16px; font-weight: 800; color: #5d4750; }
 .confirm-reward { margin: 3px 0 0; font-size: 18px; font-weight: 900; color: #d4608a; }
 .confirm-date {
-  display: inline-block;
-  margin: 0 0 9px;
+  display: block;
+  width: fit-content;
+  margin: 0 auto 9px;
   padding: 4px 10px;
   font-size: 11.5px;
   font-weight: 800;

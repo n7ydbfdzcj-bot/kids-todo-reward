@@ -10,7 +10,7 @@
   var DEVICE_KEY = 'kidsTodoReward.device.v1';
   var HINT_KEY = 'kidsTodoReward.installHint.v1';
   var POLL_MS = 3000;
-  var APP_VERSION = '1.0.0';
+  var APP_VERSION = '1.1.0';
 
   var DAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
   var EMOJI_CHOICES = ['⭐', '🪥', '📚', '📖', '🧸', '🧹', '🍽️', '🎒', '🚿', '🛏️', '🎹', '🏃', '🐶', '🧺', '✏️', '🎨', '🧮', '🌱', '💧', '🧦', '🥕', '🎵'];
@@ -73,6 +73,49 @@
     if (key === dateKeyOf(new Date(Date.now() - 86400000))) { return '어제'; }
     var d = parseDateKey(key);
     return (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
+  }
+
+  /* 지난 날짜 고르기에서 쓰는 표기들 (날짜 키는 'YYYY-MM-DD')
+     예: fullDateLabel -> '12월 16일 (수)', shortDateLabel -> '12/16(수)' */
+  function dayDiffFromToday(key) {
+    var today = parseDateKey(todayKey());
+    var d = parseDateKey(key);
+    return Math.round((today.getTime() - d.getTime()) / 86400000);
+  }
+
+  function fullDateLabel(key) {
+    var d = parseDateKey(key);
+    return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 (' + DAY_LABELS[d.getDay()] + ')';
+  }
+
+  function shortDateLabel(key) {
+    var d = parseDateKey(key);
+    return (d.getMonth() + 1) + '/' + d.getDate() + '(' + DAY_LABELS[d.getDay()] + ')';
+  }
+
+  function relativeDayLabel(key) {
+    var diff = dayDiffFromToday(key);
+    if (diff === 0) { return '오늘'; }
+    if (diff === 1) { return '어제'; }
+    if (diff === 2) { return '그저께'; }
+    return '';
+  }
+
+  function friendlyDateLabel(key) {
+    return relativeDayLabel(key) || fullDateLabel(key);
+  }
+
+  function addDaysToKey(key, delta) {
+    var d = parseDateKey(key);
+    d.setDate(d.getDate() + delta);
+    return dateKeyOf(d);
+  }
+
+  // 오늘이거나 그 이전의 날짜만 고를 수 있어요. 잘못된 값이면 오늘로.
+  function clampChildDate(key) {
+    var today = todayKey();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(key || ''))) { return today; }
+    return key > today ? today : key;
   }
 
   function timeLabel(ts) {
@@ -428,7 +471,7 @@
 
   /* ------------------------------------------------------------------ ui */
 
-  var ui = { mode: 'child', tab: 'home', sheet: null, pin: null, lastDay: todayKey(), hintDismissed: false };
+  var ui = { mode: 'child', tab: 'home', sheet: null, pin: null, lastDay: todayKey(), hintDismissed: false, childDate: todayKey() };
   var toastTimer = null;
 
   function toast(msg) {
@@ -534,6 +577,7 @@
   function render() {
     var view = document.getElementById('view');
     if (!view) { return; }
+    ui.childDate = clampChildDate(ui.childDate);
     var html;
     if (ui.mode === 'child') {
       html = ui.tab === 'history' ? viewChildHistory() : viewChildHome();
@@ -614,7 +658,8 @@
     var right, sub;
     if (status === 'pending') {
       sub = '부모님 확인을 기다리는 중이에요';
-      right = '<span class="pill pill-wait">확인 중</span>';
+      right = '<div class="task-right"><span class="pill pill-wait">확인 중</span>' +
+        '<button type="button" class="mini-link" data-act="cancel-complete" data-id="' + c.id + '" aria-label="' + esc(task.title) + ' 확인 요청 취소">요청 취소</button></div>';
     } else if (status === 'approved') {
       sub = '캐시가 적립됐어요';
       right = '<span class="pill pill-done">+' + won(task.reward) + '</span>';
@@ -644,8 +689,36 @@
     }).join('') + '</div>';
   }
 
+  function childDateBarHTML(key) {
+    var today = todayKey();
+    var diff = dayDiffFromToday(key);
+    var isToday = key === today;
+    var main = friendlyDateLabel(key);
+    var sub = diff === 0 || diff === 1 || diff === 2 ? fullDateLabel(key) : (diff + '일 전');
+    var prevKey = addDaysToKey(key, -1);
+    var nextKey = addDaysToKey(key, 1);
+    return '<section class="datebar' + (isToday ? '' : ' is-past') + '" aria-label="날짜 고르기">' +
+      '<button type="button" class="date-arrow" data-act="child-date-prev" data-date="' + prevKey + '" aria-label="이전 날 ' + esc(fullDateLabel(prevKey)) + '">◀</button>' +
+      '<label class="date-center" for="childDatePicker">' +
+        '<span class="date-main">' + esc(main) + '</span>' +
+        '<span class="date-sub">📅 ' + esc(sub) + '</span>' +
+        '<input type="date" id="childDatePicker" class="date-picker-input" value="' + esc(key) + '" max="' + esc(today) + '" aria-label="날짜 고르기 (오늘까지만 고를 수 있어요)">' +
+      '</label>' +
+      '<button type="button" class="date-arrow" data-act="child-date-next" data-date="' + nextKey + '" aria-label="다음 날"' + (isToday ? ' disabled' : '') + '>▶</button>' +
+    '</section>' +
+    (isToday ? '' :
+      '<div class="past-note" role="status">' +
+        '<span class="past-emoji" aria-hidden="true">🕰️</span>' +
+        '<div class="past-main"><p class="past-title">지난 할 일을 보고 있어요</p>' +
+        '<p class="past-sub">' + esc(fullDateLabel(key)) + ' · 지금 체크할 수 있어요</p></div>' +
+        '<button type="button" class="btn-mini" data-act="child-date-today">오늘로</button>' +
+      '</div>');
+  }
+
   function viewChildHome() {
-    var key = todayKey();
+    var today = todayKey();
+    var key = clampChildDate(ui.childDate);
+    var isToday = key === today;
     var list = tasksForDate(state, key);
     var st = computeStats(state);
     var done = 0, waiting = 0;
@@ -662,17 +735,20 @@
     if (!chips.length) { chips.push('<span class="chip chip-ghost">할 일을 하면 캐시가 쌓여요</span>'); }
 
     var note;
-    if (!list.length) { note = '부모님이 할 일을 아직 만들지 않았어요.'; }
-    else if (done === list.length) { note = '오늘 할 일을 모두 마쳤어요! 🎉'; }
+    if (!list.length) { note = isToday ? '부모님이 할 일을 아직 만들지 않았어요.' : '이 날은 할 일이 없었어요.'; }
+    else if (done === list.length) { note = (isToday ? '오늘' : '이 날') + ' 할 일을 모두 마쳤어요! 🎉'; }
     else if (waiting > 0) { note = '부모님 확인을 기다리는 할 일이 ' + waiting + '개 있어요.'; }
-    else { note = '남은 할 일 ' + (list.length - done) + '개, 조금씩 힘내요!'; }
+    else if (isToday) { note = '남은 할 일 ' + (list.length - done) + '개, 조금씩 힘내요!'; }
+    else { note = '아직 안 한 할 일 ' + (list.length - done) + '개, 지금 체크해도 돼요!'; }
 
     return installHintHTML() +
       '<section class="hello">' +
         '<span class="hello-emoji" aria-hidden="true">' + g.emoji + '</span>' +
         '<div><p class="hello-title">' + esc(g.title) + '</p>' +
-        '<p class="hello-sub">' + esc(dateLabel(key)) + ' · 할 일 ' + list.length + '개</p></div>' +
+        '<p class="hello-sub">' + esc(isToday ? dateLabel(key) : fullDateLabel(key)) + ' · 할 일 ' + list.length + '개</p></div>' +
       '</section>' +
+
+      childDateBarHTML(key) +
 
       '<section class="balance-card">' +
         '<div class="balance-deco deco-1" aria-hidden="true">☁️</div>' +
@@ -683,15 +759,15 @@
       '</section>' +
 
       '<section class="card progress-card">' +
-        '<div class="progress-head"><span class="progress-title">오늘 할 일</span>' +
+        '<div class="progress-head"><span class="progress-title">' + (isToday ? '오늘 할 일' : '지난 할 일') + '</span>' +
         '<span class="progress-count">' + done + '/' + list.length + ' 완료</span></div>' +
         '<div class="progress-track"><div class="progress-fill" style="width:' + pct + '%"></div></div>' +
         '<p class="progress-note">' + esc(note) + '</p>' +
       '</section>' +
 
-      '<div class="section-head"><h2 class="section-title">오늘의 할 일</h2>' +
-      '<span class="section-sub">' + esc(dateLabel(key)) + '</span></div>' +
-      '<div class="task-list">' + (list.length ? list.map(function (t) { return taskRow(t, key); }).join('') : emptyTasksHTML()) + '</div>' +
+      '<div class="section-head"><h2 class="section-title">' + (isToday ? '오늘의 할 일' : '지난 할 일') + '</h2>' +
+      '<span class="section-sub">' + esc(fullDateLabel(key)) + '</span></div>' +
+      '<div class="task-list">' + (list.length ? list.map(function (t) { return taskRow(t, key); }).join('') : emptyTasksHTML(isToday)) + '</div>' +
 
       '<div class="section-head"><h2 class="section-title">현금 교환</h2></div>' +
       '<section class="cash-card">' +
@@ -702,7 +778,12 @@
       payoutRequestRows();
   }
 
-  function emptyTasksHTML() {
+  function emptyTasksHTML(isToday) {
+    if (isToday === false) {
+      return '<div class="empty"><span class="empty-emoji" aria-hidden="true">🌱</span>' +
+        '<p class="empty-title">이 날은 할 일이 없었어요</p>' +
+        '<p class="empty-sub">다른 날짜를 골라 보거나 ‘오늘로’ 돌아가 볼까요?</p></div>';
+    }
     return '<div class="empty"><span class="empty-emoji" aria-hidden="true">🌱</span>' +
       '<p class="empty-title">아직 할 일이 없어요</p>' +
       '<p class="empty-sub">부모 모드에서 오늘의 할 일을 만들어 주세요.</p></div>';
@@ -712,14 +793,21 @@
 
   function buildEvents() {
     var ev = [];
+    function dayBitOf(c, ts) {
+      var day = dateKeyOf(new Date(ts || Date.now()));
+      return (c.date && c.date !== day) ? shortDateLabel(c.date) + ' 할 일' : '';
+    }
     state.completions.forEach(function (c) {
       var ts = c.reviewedAt || c.requestedAt || 0;
       if (c.status === 'approved') {
-        ev.push({ ts: ts, emoji: c.emoji || '⭐', title: c.taskTitle, amount: Number(c.reward) || 0, note: '캐시 적립', kind: 'earn' });
+        var bit = dayBitOf(c, ts);
+        ev.push({ ts: ts, emoji: c.emoji || '⭐', title: c.taskTitle, amount: Number(c.reward) || 0, note: '캐시 적립' + (bit ? ' · ' + bit : ''), kind: 'earn' });
       } else if (c.status === 'pending') {
-        ev.push({ ts: c.requestedAt || 0, emoji: '⏳', title: c.taskTitle, amount: 0, note: '부모님 확인 기다리는 중', kind: 'wait' });
+        var pbit = dayBitOf(c, c.requestedAt);
+        ev.push({ ts: c.requestedAt || 0, emoji: '⏳', title: c.taskTitle, amount: 0, note: '부모님 확인 기다리는 중' + (pbit ? ' · ' + pbit : ''), kind: 'wait' });
       } else {
-        ev.push({ ts: ts, emoji: '↩️', title: c.taskTitle, amount: 0, note: c.note || '다시 하기로 했어요', kind: 'skip' });
+        var rbit = dayBitOf(c, ts);
+        ev.push({ ts: ts, emoji: '↩️', title: c.taskTitle, amount: 0, note: (c.note || '다시 하기로 했어요') + (rbit ? ' · ' + rbit : ''), kind: 'skip' });
       }
     });
     state.payouts.forEach(function (p) {
@@ -763,7 +851,7 @@
         '<div class="stat"><p class="stat-label">지금 캐시</p><p class="stat-value stat-strong">' + won(st.balance) + '</p></div>' +
       '</div>' +
       groups.map(function (g) {
-        return '<div class="day-group"><p class="day-head">' + esc(dateLabel(g.key)) + '</p>' +
+        return '<div class="day-group"><p class="day-head">' + esc(friendlyDateLabel(g.key)) + '</p>' +
           '<div class="card list-card">' + g.items.map(function (e) {
             var amt = e.amount ? '<span class="ledger-amount is-' + (e.amount > 0 ? 'plus' : 'minus') + '">' + signedWon(e.amount) + '</span>' : '<span class="ledger-amount is-wait">대기</span>';
             return '<div class="ledger-row"><span class="ledger-emoji" aria-hidden="true">' + esc(e.emoji) + '</span>' +
@@ -777,9 +865,18 @@
 
   function viewParentCheck() {
     var key = todayKey();
+    // 지난 날짜로 들어온 요청을 먼저(날짜 순), 같은 날짜면 먼저 보낸 순으로 보여줘요.
     var pending = state.completions.filter(function (c) { return c.status === 'pending'; })
-      .sort(function (a, b) { return (a.requestedAt || 0) - (b.requestedAt || 0); });
-    var approvedToday = state.completions.filter(function (c) { return c.status === 'approved' && c.date === key; })
+      .sort(function (a, b) {
+        if (a.date !== b.date) { return a.date < b.date ? -1 : 1; }
+        return (a.requestedAt || 0) - (b.requestedAt || 0);
+      });
+    // 오늘 승인한 것 (지난 날짜 할 일을 오늘 승인한 것도 포함)
+    var approvedToday = state.completions.filter(function (c) {
+      if (c.status !== 'approved') { return false; }
+      var day = dateKeyOf(new Date(c.reviewedAt || c.requestedAt || Date.now()));
+      return day === key;
+    })
       .sort(byTimeDesc('reviewedAt'));
     var payWait = state.payouts.filter(function (p) { return p.status === 'requested'; });
     var st = computeStats(state);
@@ -787,11 +884,14 @@
 
     var pendingHTML = pending.length
       ? pending.map(function (c) {
-        return '<div class="review-card">' +
+        var past = c.date !== key;
+        var reqDay = dateKeyOf(new Date(c.requestedAt || Date.now()));
+        return '<div class="review-card' + (past ? ' is-past' : '') + '">' +
           '<div class="review-head">' +
             '<span class="task-emoji" aria-hidden="true">' + esc(c.emoji || '⭐') + '</span>' +
             '<div class="task-main"><p class="task-title">' + esc(c.taskTitle) + '</p>' +
-            '<p class="task-sub">' + esc(dateLabel(c.date)) + ' ' + timeLabel(c.requestedAt) + ' 요청' +
+            '<p class="task-sub">' + (past ? '<span class="date-chip">' + esc(shortDateLabel(c.date)) + ' 할 일</span> ' : '') +
+            esc(dateLabel(reqDay) + ' ' + timeLabel(c.requestedAt) + ' 요청') +
             (c.attempts > 1 ? ' · ' + c.attempts + '번째 도전' : '') + '</p></div>' +
             '<span class="review-reward">+' + won(c.reward) + '</span>' +
           '</div>' +
@@ -807,9 +907,11 @@
 
     var approvedHTML = approvedToday.length
       ? '<div class="card list-card">' + approvedToday.map(function (c) {
+        var past = c.date !== key;
         return '<div class="ledger-row"><span class="ledger-emoji" aria-hidden="true">' + esc(c.emoji || '⭐') + '</span>' +
           '<div class="ledger-main"><p class="ledger-title">' + esc(c.taskTitle) + '</p>' +
-          '<p class="ledger-sub">' + timeLabel(c.reviewedAt || c.requestedAt) + ' 적립 완료</p></div>' +
+          '<p class="ledger-sub">' + (past ? '<span class="date-chip">' + esc(shortDateLabel(c.date)) + ' 할 일</span> ' : '') +
+          timeLabel(c.reviewedAt || c.requestedAt) + ' 적립 완료</p></div>' +
           '<span class="ledger-amount is-plus">+' + won(c.reward) + '</span>' +
           '<button type="button" class="link-btn" data-act="revert-approval" data-id="' + c.id + '">되돌리기</button></div>';
       }).join('') + '</div>'
@@ -1037,22 +1139,26 @@
   function askComplete(taskId) {
     var task = findById(state.tasks, taskId);
     if (!task) { return; }
-    if (!matchesDate(task, todayKey())) { toast('오늘은 이 할 일이 없어요'); return; }
+    var key = clampChildDate(ui.childDate);
+    var isToday = key === todayKey();
+    if (!matchesDate(task, key)) { toast(isToday ? '오늘은 이 할 일이 없어요' : '그 날은 이 할 일이 없어요'); return; }
     openSheet({
       title: '다 했어요!',
-      subtitle: '부모님이 확인하면 캐시가 쌓여요',
-      body: '<div class="confirm-box"><span class="confirm-emoji" aria-hidden="true">' + esc(task.emoji || '⭐') + '</span>' +
+      subtitle: isToday ? '부모님이 확인하면 캐시가 쌓여요' : fullDateLabel(key) + ' 할 일 · 부모님이 확인하면 캐시가 쌓여요',
+      body: '<div class="confirm-box">' +
+        (isToday ? '' : '<p class="confirm-date">📅 ' + esc(fullDateLabel(key)) + ' 할 일</p>') +
+        '<span class="confirm-emoji" aria-hidden="true">' + esc(task.emoji || '⭐') + '</span>' +
         '<p class="confirm-title">' + esc(task.title) + '</p>' +
         '<p class="confirm-reward">+' + won(task.reward) + '</p></div>',
       actions: [
         { id: 'cancel', label: '아직이에요', kind: 'ghost', onClick: function () { closeSheet(); } },
-        { id: 'ok', label: '확인 요청 보내기', kind: 'primary', onClick: function () { completeTask(task); } }
+        { id: 'ok', label: '확인 요청 보내기', kind: 'primary', onClick: function () { completeTask(task, key); } }
       ]
     });
   }
 
-  function completeTask(task) {
-    var key = todayKey();
+  function completeTask(task, key) {
+    key = clampChildDate(key || ui.childDate);
     var existing = completionFor(state, task.id, key);
     commit(function () {
       if (existing) {
@@ -1071,7 +1177,29 @@
     });
     closeSheet(true);
     confetti();
-    toast('부모님께 확인 요청을 보냈어요!');
+    toast(key === todayKey() ? '부모님께 확인 요청을 보냈어요!' : fullDateLabel(key) + ' 할 일로 확인 요청을 보냈어요!');
+  }
+
+  // 아이가 아직 확인받지 않은(확인 중) 완료 요청을 스스로 취소해요.
+  function askCancelCompletion(id) {
+    var c = findById(state.completions, id);
+    if (!c || c.status !== 'pending') { return; }
+    var isToday = c.date === todayKey();
+    openSheet({
+      title: '확인 요청을 취소할까요?',
+      subtitle: c.taskTitle + (isToday ? '' : ' · ' + shortDateLabel(c.date) + ' 할 일'),
+      body: '<p class="sheet-text">아직 부모님이 확인하지 않았어요. 요청을 취소하면 다시 <strong>✓</strong>를 눌러 보낼 수 있어요.</p>',
+      actions: [
+        { id: 'cancel', label: '그만두기', kind: 'ghost', onClick: function () { closeSheet(); } },
+        { id: 'ok', label: '요청 취소하기', kind: 'danger', onClick: function () {
+          commit(function (s) {
+            s.completions = s.completions.filter(function (x) { return x.id !== id; });
+          });
+          closeSheet(true);
+          toast('확인 요청을 취소했어요');
+        } }
+      ]
+    });
   }
 
   /* --- 아이: 현금 교환 신청 --- */
@@ -1622,6 +1750,30 @@
     if (extra && extra[id]) { extra[id](el); }
   }
 
+  /* --- 아이: 지난 날짜 고르기 --- */
+
+  function setChildDate(key) {
+    var today = todayKey();
+    var raw = String(key || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) { return; }
+    if (raw > today) { toast('오늘까지만 고를 수 있어요'); return; }
+    if (raw === ui.childDate) { return; }
+    ui.childDate = raw;
+    ui.tab = 'home';
+    render();
+  }
+
+  function pickChildDate(value) {
+    var today = todayKey();
+    var raw = String(value || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) { return; }
+    if (raw > today) { toast('오늘까지만 고를 수 있어요'); raw = today; }
+    ui.childDate = raw;
+    ui.tab = 'home';
+    render();
+    toast(friendlyDateLabel(raw) + ' 할 일을 보고 있어요');
+  }
+
   function handleAction(act, el) {
     var id = el.getAttribute('data-id');
     switch (act) {
@@ -1644,6 +1796,10 @@
         }
         break;
       case 'ask-complete': askComplete(id); break;
+      case 'cancel-complete': askCancelCompletion(id); break;
+      case 'child-date-prev': setChildDate(el.getAttribute('data-date')); break;
+      case 'child-date-next': setChildDate(el.getAttribute('data-date')); break;
+      case 'child-date-today': setChildDate(todayKey()); break;
       case 'ask-payout': askPayout(); break;
       case 'cancel-payout': cancelPayout(id); break;
       case 'approve': approveCompletion(id); break;
@@ -1694,6 +1850,11 @@
       if (btn) { handleAction(btn.getAttribute('data-act'), btn); }
     });
 
+    document.addEventListener('change', function (ev) {
+      var t = ev.target;
+      if (t && t.id === 'childDatePicker') { pickChildDate(t.value); }
+    });
+
     document.addEventListener('keydown', function (ev) {
       if (ev.key === 'Escape' && document.body.classList.contains('sheet-open')) { closeSheet(); }
     });
@@ -1706,7 +1867,12 @@
 
     setInterval(function () {
       var k = todayKey();
-      if (k !== ui.lastDay) { ui.lastDay = k; render(); }
+      if (k !== ui.lastDay) {
+        // 자정이 지나면, 오늘을 보고 있던 경우에만 새 날짜로 따라가요. 지난 날짜를 보고 있으면 그대로 둬요.
+        if (ui.childDate === ui.lastDay) { ui.childDate = k; }
+        ui.lastDay = k;
+        render();
+      }
     }, 30000);
   }
 
@@ -1748,6 +1914,13 @@
     dateKeyOf: dateKeyOf,
     parseDateKey: parseDateKey,
     todayKey: todayKey,
+    fullDateLabel: fullDateLabel,
+    shortDateLabel: shortDateLabel,
+    friendlyDateLabel: friendlyDateLabel,
+    relativeDayLabel: relativeDayLabel,
+    addDaysToKey: addDaysToKey,
+    clampChildDate: clampChildDate,
+    dayDiffFromToday: dayDiffFromToday,
     won: won,
     signedWon: signedWon,
     normalizeDbUrl: normalizeDbUrl,

@@ -196,6 +196,121 @@ body::after {
 .hello-title { margin: 0; font-size: 17.5px; font-weight: 800; color: #5f444e; }
 .hello-sub { margin: 2px 0 0; font-size: 12.5px; color: var(--ink-faint); font-weight: 600; }
 
+/* -------------------------------------------------------- date picker */
+
+.datebar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-bottom: 12px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1.5px solid var(--pink-line);
+  border-radius: 22px;
+  box-shadow: var(--shadow-sm);
+}
+.datebar.is-past {
+  background: linear-gradient(135deg, #f6f1ff, #eef6ff);
+  border-color: #e3daff;
+}
+.date-arrow {
+  flex: 0 0 auto;
+  width: 42px;
+  height: 42px;
+  border-radius: 15px;
+  border: 1.5px solid #ffdbe8;
+  background: #fff4f9;
+  color: #b4567b;
+  font-size: 14px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.date-arrow:active { transform: scale(0.94); }
+.date-arrow[disabled] { opacity: 0.3; }
+.datebar.is-past .date-arrow { border-color: #e1d8ff; background: #fff; color: #6d5c96; }
+.date-center {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 2px 6px;
+  border-radius: 14px;
+  text-align: center;
+  overflow: hidden;
+  cursor: pointer;
+}
+.date-center:active { background: rgba(255, 235, 244, 0.6); }
+.date-main {
+  max-width: 100%;
+  font-size: 16.5px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  color: #5b414c;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.datebar.is-past .date-main { color: #5f4f8f; }
+.date-sub {
+  max-width: 100%;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-faint);
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 아이폰 달력(input type=date)을 날짜 표시 위에 투명하게 겹쳐 둔 것 — 누르면 달력이 열려요 */
+.date-picker-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  font-size: 16px;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+.date-picker-input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+}
+
+.past-note {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 11px;
+  margin: -4px 0 12px;
+  background: linear-gradient(135deg, #f5f0ff, #eef6ff);
+  border: 1.5px solid #e4dbff;
+  border-radius: 18px;
+  box-shadow: var(--shadow-sm);
+}
+.past-emoji { font-size: 19px; line-height: 1; }
+.past-main { flex: 1; min-width: 0; }
+.past-title { margin: 0; font-size: 12.5px; font-weight: 800; color: #6c5a9c; }
+.past-sub { margin: 1px 0 0; font-size: 10.5px; font-weight: 600; color: #9483b8; line-height: 1.35; }
+.past-note .btn-mini { background: #fff; border-color: #dcd0ff; color: #6d5c96; }
+
 .hint {
   display: flex;
   align-items: center;
@@ -378,6 +493,40 @@ body::after {
 }
 .pill-wait { background: #fff0cf; color: #9a6a15; }
 .pill-done { background: #e2f7ed; color: #23836a; }
+
+/* 확인 중인 할 일의 오른쪽: 상태 알약 + 작은 '요청 취소' 링크 */
+.task-right {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+.mini-link {
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-faint);
+  background: none;
+  border: 0;
+  padding: 2px 2px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* 지난 날짜(Past) 표시 칩 — 예: 12/21(월) 할 일 */
+.date-chip {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #4f7fb0;
+  background: #e7f3ff;
+  border: 1px solid #d2e7fb;
+  border-radius: 999px;
+  padding: 1px 6px;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
 
 /* -------------------------------------------------------- cash card */
 
@@ -582,6 +731,7 @@ body::after {
   box-shadow: var(--shadow-sm);
   padding: 12px;
 }
+.review-card.is-past { background: #f8fcff; border-color: #d6e8fa; }
 .review-head { display: flex; align-items: center; gap: 11px; }
 .review-reward {
   font-size: 13.5px;
@@ -807,6 +957,17 @@ input[type="date"].input { min-height: 46px; }
 }
 .confirm-title { margin: 0; font-size: 16px; font-weight: 800; color: #5d4750; }
 .confirm-reward { margin: 3px 0 0; font-size: 18px; font-weight: 900; color: #d4608a; }
+.confirm-date {
+  display: inline-block;
+  margin: 0 0 9px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #6d5c96;
+  background: #f4f0ff;
+  border: 1px solid #e4dbff;
+  border-radius: 999px;
+}
 
 .emoji-grid {
   display: grid;
@@ -1020,7 +1181,7 @@ input[type="date"].input { min-height: 46px; }
   z-index: 60;
   max-width: 84vw;
   padding: 11px 16px;
-  border-radius: 999px;
+  border-radius: 22px;
   background: rgba(86, 62, 72, 0.94);
   color: #fff8f6;
   font-size: 12.5px;
@@ -1083,4 +1244,7 @@ input[type="date"].input { min-height: 46px; }
   .emoji-grid { grid-template-columns: repeat(5, 1fr); }
   .task-emoji { width: 42px; height: 42px; font-size: 21px; }
   .btn { font-size: 13px; padding: 12px 12px; }
+  .date-arrow { width: 38px; height: 38px; }
+  .date-main { font-size: 15px; }
+  .past-sub { font-size: 10px; }
 }

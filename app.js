@@ -10,7 +10,7 @@
   var DEVICE_KEY = 'kidsTodoReward.device.v1';
   var HINT_KEY = 'kidsTodoReward.installHint.v1';
   var POLL_MS = 3000;
-  var APP_VERSION = '1.1.0';
+  var APP_VERSION = '1.2.0';
 
   var DAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
   var EMOJI_CHOICES = ['⭐', '🪥', '📚', '📖', '🧸', '🧹', '🍽️', '🎒', '🚿', '🛏️', '🎹', '🏃', '🐶', '🧺', '✏️', '🎨', '🧮', '🌱', '💧', '🧦', '🥕', '🎵'];
@@ -899,6 +899,10 @@
             '<button type="button" class="btn btn-primary btn-sm" data-act="approve" data-id="' + c.id + '">확인 · ' + won(c.reward) + ' 적립</button>' +
             '<button type="button" class="btn btn-ghost btn-sm" data-act="reject" data-id="' + c.id + '">다시 하기</button>' +
           '</div>' +
+          '<div class="review-foot">' +
+            '<span class="review-foot-note">아이가 하지 않은 일이면</span>' +
+            '<button type="button" class="review-del" data-act="delete-completion" data-id="' + c.id + '" aria-label="' + esc(c.taskTitle) + ' 체크 기록 삭제">기록 삭제</button>' +
+          '</div>' +
         '</div>';
       }).join('')
       : '<div class="empty"><span class="empty-emoji" aria-hidden="true">🍵</span>' +
@@ -912,8 +916,13 @@
           '<div class="ledger-main"><p class="ledger-title">' + esc(c.taskTitle) + '</p>' +
           '<p class="ledger-sub">' + (past ? '<span class="date-chip">' + esc(shortDateLabel(c.date)) + ' 할 일</span> ' : '') +
           timeLabel(c.reviewedAt || c.requestedAt) + ' 적립 완료</p></div>' +
-          '<span class="ledger-amount is-plus">+' + won(c.reward) + '</span>' +
-          '<button type="button" class="link-btn" data-act="revert-approval" data-id="' + c.id + '">되돌리기</button></div>';
+          '<div class="ledger-end">' +
+            '<span class="ledger-amount is-plus">+' + won(c.reward) + '</span>' +
+            '<span class="ledger-links">' +
+              '<button type="button" class="link-btn" data-act="revert-approval" data-id="' + c.id + '">되돌리기</button>' +
+              '<button type="button" class="link-btn is-danger" data-act="delete-completion" data-id="' + c.id + '">삭제</button>' +
+            '</span>' +
+          '</div></div>';
       }).join('') + '</div>'
       : '<p class="muted-note">오늘 적립한 기록이 아직 없어요.</p>';
 
@@ -1361,6 +1370,33 @@
     }
   }
 
+  /* --- 부모: 체크 기록 삭제 --- */
+
+  // 아이가 하지 않은 일에 체크한 기록을 통째로 지워요.
+  // 지우면 아이 화면에서는 아무것도 안 한 날처럼 빈 ✓(미완료)로 돌아가고, 캐시도 적립되지 않아요.
+  function askDeleteCompletion(id) {
+    var c = findById(state.completions, id);
+    if (!c) { return; }
+    var isToday = c.date === todayKey();
+    var approved = c.status === 'approved';
+    openSheet({
+      title: '체크 기록을 삭제할까요?',
+      subtitle: c.taskTitle + (isToday ? '' : ' · ' + shortDateLabel(c.date) + ' 할 일'),
+      body: '<p class="sheet-text">아이가 체크한 <strong>"' + esc(c.taskTitle) + '"</strong> 요청을 삭제할까요? 삭제하면 미완료 상태로 돌아가요.</p>' +
+        (approved ? '<p class="sheet-text">이미 적립된 <strong>+' + won(c.reward) + '</strong>도 함께 취소돼요.</p>' : ''),
+      actions: [
+        { id: 'cancel', label: '그만두기', kind: 'ghost', onClick: function () { closeSheet(); } },
+        { id: 'ok', label: '삭제하기', kind: 'danger', onClick: function () {
+          commit(function (s) {
+            s.completions = s.completions.filter(function (x) { return x.id !== id; });
+          });
+          closeSheet(true);
+          toast(approved ? '적립을 취소하고 기록을 삭제했어요' : '체크 기록을 삭제했어요 · 미완료로 돌아갔어요');
+        } }
+      ]
+    });
+  }
+
   function askPayPayout(id) {
     var p = findById(state.payouts, id);
     if (!p || p.status !== 'requested') { return; }
@@ -1806,6 +1842,7 @@
       case 'approve-all': approveAll(); break;
       case 'reject': askReject(id); break;
       case 'revert-approval': revertApproval(id); break;
+      case 'delete-completion': askDeleteCompletion(id); break;
       case 'payout-pay': askPayPayout(id); break;
       case 'payout-dismiss': dismissPayout(id); break;
       case 'task-new': openTaskForm(null); break;

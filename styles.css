@@ -634,6 +634,18 @@ body::after {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+.link-btn.is-danger { color: #c05764; }
+
+/* 오늘 적립한 일: 금액 위·작은 링크 아래로 모아 둔 오른쪽 칸 */
+.ledger-end {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+.ledger-links { display: flex; align-items: center; gap: 1px; }
+.ledger-links .link-btn { padding: 4px 4px; }
 
 /* ----------------------------------------------------------- ledger */
 
@@ -741,6 +753,34 @@ body::after {
   white-space: nowrap;
 }
 .review-actions { display: flex; gap: 8px; margin-top: 10px; }
+
+/* 대기 카드 아래 줄: 아이가 하지 않은 일이면 기록을 지울 수 있는 작은 버튼 */
+.review-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px dashed #f3e2eb;
+}
+.review-card.is-past .review-foot { border-top-color: #dfebf6; }
+.review-foot-note { font-size: 11px; font-weight: 600; color: var(--ink-faint); }
+.review-del {
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #b25a63;
+  background: #fff;
+  border: 1.5px solid #ffd9dc;
+  border-radius: 999px;
+  padding: 6px 12px;
+  min-height: 34px;
+  white-space: nowrap;
+  transition: transform 0.12s ease;
+}
+.review-del:active { transform: scale(0.97); }
+.review-card.is-past .review-del { background: #fff; border-color: #f3c9cf; }
 
 .empty {
   text-align: center;
